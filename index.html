@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Multiplayer Voxel Island</title>
+  <style>
+    body, html { margin: 0; padding: 0; overflow: hidden; width: 100%; height: 100%; }
+    #crosshair {
+      position: fixed; top: 50%; left: 50%;
+      width: 14px; height: 14px; margin: -7px 0 0 -7px;
+      color: white; font-size: 20px; pointer-events: none; z-index: 10;
+    }
+    #mic-btn {
+      position: fixed; top: 15px; left: 15px; z-index: 20;
+      padding: 10px 16px; font-size: 14px; font-weight: bold;
+      background: #10b981; color: white; border: none; border-radius: 6px; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="crosshair">+</div>
+  <button id="mic-btn">🎤 Join Voice</button>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
