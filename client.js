@@ -14,6 +14,7 @@ const noa = new Engine({
   chunkSize: 24,
   chunkAddDistance: 2.5,
   chunkRemoveDistance: 3.5,
+  playerAutoStep: true,
   worldName: "waiting"
 });
 
