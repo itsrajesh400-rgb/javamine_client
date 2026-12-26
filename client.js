@@ -5,7 +5,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { io } from "socket.io-client";
 
 // 1. Live Render Server se connect karein
-const socket = io("https://onrender.com");
+const socket = io("https://server-java-r64h.onrender.com");
 
 // 2. noa-engine setup
 const noa = new Engine({
