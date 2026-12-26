@@ -5,7 +5,7 @@ import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { io } from "socket.io-client";
 
 // 1. Live Render Server se connect karein
-const socket = io("https://server-java-r64h.onrender.com");
+const socket = io("https://onrender.com");
 
 // 2. noa-engine setup
 const noa = new Engine({
@@ -48,7 +48,6 @@ noa.world.on("worldDataNeeded", (id, data, x, y, z, worldName) => {
     noa.world.setChunkData(id, data, null, 0);
     return;
   }
-
   for (let i = 0; i < data.shape[0]; i++) {
     for (let j = 0; j < data.shape[1]; j++) {
       for (let k = 0; k < data.shape[2]; k++) {
@@ -129,7 +128,12 @@ noa.on("tick", () => {
   const pos = noa.entities.getPosition(noa.playerEntity);
   const heading = noa.camera.heading || 0;
   if (pos) {
-    socket.emit("playerMove", { x: pos[0], y: pos[1], z: pos[2], rotationY: heading });
+    socket.emit("playerMove", {
+      x: pos[0],
+      y: pos[1],
+      z: pos[2],
+      rotationY: heading
+    });
   }
 });
 
@@ -189,4 +193,108 @@ socket.on("receiveVoice", (audioBlob) => {
   const blob = new Blob([audioBlob], { type: "audio/webm" });
   const audio = new Audio(URL.createObjectURL(blob));
   audio.play().catch(() => {});
+});
+
+// ==========================================
+// 6. MULTIPLAYER LOBBY CHAT SYSTEM (Press 'T')
+// ==========================================
+const chatBox = document.createElement("div");
+chatBox.style.cssText = `
+  position: fixed;
+  bottom: 70px;
+  left: 20px;
+  width: 320px;
+  z-index: 2000;
+  font-family: sans-serif;
+  pointer-events: none;
+`;
+
+const chatMessages = document.createElement("div");
+chatMessages.style.cssText = `
+  max-height: 180px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: 6px;
+  color: white;
+  font-size: 14px;
+  text-shadow: 1px 1px 2px black;
+`;
+
+const chatInput = document.createElement("input");
+chatInput.type = "text";
+chatInput.placeholder = "Type message and press Enter...";
+chatInput.style.cssText = `
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.75);
+  color: white;
+  font-size: 14px;
+  outline: none;
+  display: none;
+  pointer-events: auto;
+`;
+
+chatBox.appendChild(chatMessages);
+chatBox.appendChild(chatInput);
+document.body.appendChild(chatBox);
+
+let isChatOpen = false;
+
+function appendChatMessage(senderId, text) {
+  const msgEl = document.createElement("div");
+  const shortName = senderId === socket.id ? "You" : `Player-${senderId.slice(0, 4)}`;
+  msgEl.innerHTML = `<strong style="color: #4ade80;">${shortName}:</strong> ${text}`;
+  chatMessages.appendChild(msgEl);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function openChat() {
+  isChatOpen = true;
+  chatInput.style.display = "block";
+  chatInput.focus();
+  noa.inputs.disabled = true; // Typing ke waqt W,A,S,D movement rokein
+  if (document.pointerLockElement) {
+    document.exitPointerLock(); // Mouse unlock karein
+  }
+}
+
+function closeChat() {
+  isChatOpen = false;
+  chatInput.value = "";
+  chatInput.style.display = "none";
+  noa.inputs.disabled = false; // Movement wapas chalu karein
+}
+
+window.addEventListener("keydown", (e) => {
+  if (!isChatOpen && (e.key === "t" || e.key === "T")) {
+    e.preventDefault();
+    openChat();
+  } else if (isChatOpen && e.key === "Escape") {
+    closeChat();
+  }
+});
+
+chatInput.addEventListener("keydown", (e) => {
+  e.stopPropagation(); // Game keys ko trigger hone se rokein
+  if (e.key === "Enter") {
+    const text = chatInput.value.trim();
+    if (text) {
+      socket.emit("chatMessage", text);
+      appendChatMessage(socket.id, text); // Apni screen par turant dikhayein
+    }
+    closeChat();
+  }
+});
+
+socket.on("receiveChat", (data) => {
+  if (data.id !== socket.id) {
+    appendChatMessage(data.id, data.text);
+  }
 });
