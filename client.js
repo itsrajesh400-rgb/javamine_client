@@ -1,13 +1,71 @@
 import { Engine } from "noa-engine";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { io } from "socket.io-client";
 
-// 1. Live Render Server se connect karein
+// ==========================================
+// 0. PLAYER NAME MODAL & SIDE HUD SETUP
+// ==========================================
+let myPlayerName = "Guest";
+
+// Side HUD (Screen ke left mein Player Name dikhane ke liye)
+const nameHud = document.createElement("div");
+nameHud.style.cssText = `
+  position: fixed;
+  top: 45px;
+  left: 12px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #ffffff;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-family: sans-serif;
+  font-size: 15px;
+  font-weight: bold;
+  z-index: 1500;
+  display: none;
+  border-left: 4px solid #ef4444;
+`;
+document.body.appendChild(nameHud);
+
+// Join Modal (Game shuru hote hi naam puchne ke liye)
+const nameModal = document.createElement("div");
+nameModal.style.cssText = `
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 5000;
+  font-family: sans-serif;
+`;
+
+nameModal.innerHTML = `
+  <div style="background: #1e293b; padding: 28px; border-radius: 12px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.5); width: 300px;">
+    <h2 style="color: white; margin-top: 0; margin-bottom: 16px;">Enter Your Name</h2>
+    <input id="player-name-input" type="text" placeholder="Apna naam likhein..." maxlength="16"
+      style="width: 100%; box-sizing: border-box; padding: 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: white; font-size: 16px; margin-bottom: 14px; outline: none;" />
+    <button id="player-name-ok"
+      style="width: 100%; padding: 10px; border: none; border-radius: 6px; background: #22c55e; color: white; font-size: 16px; font-weight: bold; cursor: pointer;">
+      OK
+    </button>
+  </div>
+`;
+document.body.appendChild(nameModal);
+
+// ==========================================
+// 1. LIVE RENDER SERVER SE CONNECT KAREIN
+// ==========================================
 const socket = io("https://server-java-r64h.onrender.com");
 
-// 2. noa-engine setup
+// ==========================================
+// 2. NOA-ENGINE SETUP
+// ==========================================
 const noa = new Engine({
   debug: false,
   showFPS: true,
@@ -18,7 +76,10 @@ const noa = new Engine({
   worldName: "waiting"
 });
 
-// Blocks register karein (1 = Grass, 2 = Dirt, 3 = Stone, 4 = Sand, 5 = Water)
+// Modal khule hone par player movement aur controls rokein
+noa.inputs.disabled = true;
+
+// Blocks register karein
 noa.registry.registerMaterial("grass", { color: [0.2, 0.8, 0.2] });
 noa.registry.registerMaterial("dirt", { color: [0.55, 0.35, 0.2] });
 noa.registry.registerMaterial("stone", { color: [0.5, 0.5, 0.5] });
@@ -31,7 +92,34 @@ noa.registry.registerBlock(3, { material: "stone" });
 noa.registry.registerBlock(4, { material: "sand" });
 noa.registry.registerBlock(5, { material: "water", fluid: true });
 
-// 3. Infinite Islands + Ocean Terrain Generator
+// OK Button click logic
+const nameInputEl = document.getElementById("player-name-input");
+const nameOkBtn = document.getElementById("player-name-ok");
+nameInputEl.focus();
+
+function confirmPlayerName() {
+  const entered = nameInputEl.value.trim();
+  myPlayerName = entered || `Player-${Math.floor(100 + Math.random() * 900)}`;
+
+  // Modal hatayein aur side mein naam dikhayein
+  nameModal.remove();
+  nameHud.textContent = `Player Name : ${myPlayerName}`;
+  nameHud.style.display = "block";
+  noa.inputs.disabled = false;
+
+  // Server ko apna naam bhejein
+  socket.emit("setName", myPlayerName);
+}
+
+nameOkBtn.addEventListener("click", confirmPlayerName);
+nameInputEl.addEventListener("keydown", (e) => {
+  e.stopPropagation();
+  if (e.key === "Enter") confirmPlayerName();
+});
+
+// ==========================================
+// 3. INFINITE ISLANDS + OCEAN TERRAIN GENERATOR
+// ==========================================
 let worldSeed = 12345;
 const SEA_LEVEL = 0;
 
@@ -75,17 +163,54 @@ noa.world.on("worldDataNeeded", (id, data, x, y, z, worldName) => {
   noa.world.setChunkData(id, data);
 });
 
-// Thoda ruk kar worldName switch karein taaki engine listener ko pakka pakad le
 setTimeout(() => {
   noa.worldName = "island";
   noa.entities.setPosition(noa.playerEntity, [0, 15, 0]);
 }, 200);
 
-// 4. Multiplayer Players (2-Voxel Pillar) aur Blocks Sync
+// ==========================================
+// 4. MULTIPLAYER PLAYERS + RED FLOATING NAMETAG
+// ==========================================
 const otherPlayers = {};
 
+function createRedNameTag(id, playerName, parentMesh, scene) {
+  const plane = CreatePlane("nametag-" + id, { width: 2.2, height: 0.55 }, scene);
+  plane.parent = parentMesh;
+  plane.position.y = 1.45;
+  plane.billboardMode = Mesh.BILLBOARDMODE_ALL;
+
+  const texture = new DynamicTexture("tex-" + id, { width: 512, height: 128 }, scene, true);
+  texture.hasAlpha = true;
+
+  const ctx = texture.getContext();
+  ctx.clearRect(0, 0, 512, 128);
+  ctx.font = "bold 54px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = "black";
+  ctx.strokeText(playerName, 256, 64);
+  ctx.fillStyle = "#ff2a2a"; // Red Color
+  ctx.fillText(playerName, 256, 64);
+  texture.update();
+
+  const mat = new StandardMaterial("tagmat-" + id, scene);
+  mat.diffuseTexture = texture;
+  mat.emissiveColor = new Color3(1, 1, 1);
+  mat.backFaceCulling = false;
+  plane.material = mat;
+
+  return plane;
+}
+
 function addOtherPlayer(id, pData) {
-  if (otherPlayers[id] || id === socket.id) return;
+  if (id === socket.id) return;
+
+  if (otherPlayers[id]) {
+    otherPlayers[id].dispose();
+    delete otherPlayers[id];
+  }
+
   const scene = noa.rendering.getScene();
   const mesh = CreateBox("player-" + id, { width: 0.8, height: 2, depth: 0.8 }, scene);
   const mat = new StandardMaterial("mat-" + id, scene);
@@ -93,6 +218,11 @@ function addOtherPlayer(id, pData) {
   mesh.material = mat;
   mesh.position.set(pData.x, pData.y + 1, pData.z);
   noa.rendering.addMeshToScene(mesh, false);
+
+  const displayName = pData.name || `Player-${id.slice(0, 4)}`;
+  const tagPlane = createRedNameTag(id, displayName, mesh, scene);
+  noa.rendering.addMeshToScene(tagPlane, false);
+
   otherPlayers[id] = mesh;
 }
 
@@ -108,6 +238,18 @@ socket.on("initGame", (data) => {
 });
 
 socket.on("playerJoined", (data) => addOtherPlayer(data.id, data));
+
+socket.on("playerNameUpdated", (data) => {
+  if (otherPlayers[data.id]) {
+    const pos = otherPlayers[data.id].position;
+    addOtherPlayer(data.id, {
+      x: pos.x,
+      y: pos.y - 1,
+      z: pos.z,
+      name: data.name
+    });
+  }
+});
 
 socket.on("otherPlayerMoved", (data) => {
   const mesh = otherPlayers[data.id];
@@ -157,7 +299,9 @@ socket.on("worldBlockUpdated", (data) => {
   noa.setBlock(data.blockId, data.x, data.y, data.z);
 });
 
-// 5. Voice Chat (Clear Audio Chunks)
+// ==========================================
+// 5. VOICE CHAT
+// ==========================================
 const micBtn = document.getElementById("mic-btn");
 let isMicOn = false;
 
@@ -172,129 +316,86 @@ if (micBtn) {
 
       setInterval(() => {
         const recorder = new MediaRecorder(stream);
-        const chunks = [];
-        recorder.ondataavailable = (e) => {
-          if (e.data.size > 0) chunks.push(e.data);
-        };
-        recorder.onstop = () => {
-          const fullBlob = new Blob(chunks, { type: "audio/webm" });
-          socket.emit("voiceData", fullBlob);
-        };
-        recorder.start();
-        setTimeout(() => recorder.stop(), 550);
-      }, 600);
-    } catch (err) {
-      alert("Mic permission denied!");
-    }
-  });
+const chunks = [];
+recorder.ondataavailable = (e) => {
+if (e.data.size > 0) chunks.push(e.data);
+};
+recorder.onstop = () => {
+const fullBlob = new Blob(chunks, { type: "audio/webm" });
+socket.emit("voiceData", fullBlob);
+};
+recorder.start();
+setTimeout(() => recorder.stop(), 550);
+}, 600);
+} catch (err) {
+alert("Mic permission denied!");
 }
-
-socket.on("receiveVoice", (audioBlob) => {
-  const blob = new Blob([audioBlob], { type: "audio/webm" });
-  const audio = new Audio(URL.createObjectURL(blob));
-  audio.play().catch(() => {});
 });
-
+}
+socket.on("receiveVoice", (audioBlob) => {
+const blob = new Blob([audioBlob], { type: "audio/webm" });
+const audio = new Audio(URL.createObjectURL(blob));
+audio.play().catch(() => {});
+});
 // ==========================================
 // 6. MULTIPLAYER LOBBY CHAT SYSTEM (Press 'T')
 // ==========================================
 const chatBox = document.createElement("div");
-chatBox.style.cssText = `
-  position: fixed;
-  bottom: 70px;
-  left: 20px;
-  width: 320px;
-  z-index: 2000;
-  font-family: sans-serif;
-  pointer-events: none;
-`;
-
+chatBox.style.cssText = position: fixed; bottom: 70px; left: 20px; width: 320px; z-index: 2000; font-family: sans-serif; pointer-events: none;;
 const chatMessages = document.createElement("div");
-chatMessages.style.cssText = `
-  max-height: 180px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 8px;
-  padding: 6px;
-  background: rgba(0, 0, 0, 0.35);
-  border-radius: 6px;
-  color: white;
-  font-size: 14px;
-  text-shadow: 1px 1px 2px black;
-`;
-
+chatMessages.style.cssText = max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; padding: 6px; background: rgba(0, 0, 0, 0.35); border-radius: 6px; color: white; font-size: 14px; text-shadow: 1px 1px 2px black;;
 const chatInput = document.createElement("input");
 chatInput.type = "text";
 chatInput.placeholder = "Type message and press Enter...";
-chatInput.style.cssText = `
-  width: 100%;
-  padding: 8px 10px;
-  border: none;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.75);
-  color: white;
-  font-size: 14px;
-  outline: none;
-  display: none;
-  pointer-events: auto;
-`;
-
+chatInput.style.cssText = width: 100%; padding: 8px 10px; border: none; border-radius: 6px; background: rgba(0, 0, 0, 0.75); color: white; font-size: 14px; outline: none; display: none; pointer-events: auto;;
 chatBox.appendChild(chatMessages);
 chatBox.appendChild(chatInput);
 document.body.appendChild(chatBox);
-
 let isChatOpen = false;
-
-function appendChatMessage(senderId, text) {
-  const msgEl = document.createElement("div");
-  const shortName = senderId === socket.id ? "You" : `Player-${senderId.slice(0, 4)}`;
-  msgEl.innerHTML = `<strong style="color: #4ade80;">${shortName}:</strong> ${text}`;
-  chatMessages.appendChild(msgEl);
-  chatMessages.scrollTop = chatMessages.scrollHeight;
+function appendChatMessage(senderName, text) {
+const msgEl = document.createElement("div");
+msgEl.innerHTML = <strong style="color: #4ade80;">${senderName}:</strong> ${text};
+chatMessages.appendChild(msgEl);
+chatMessages.scrollTop = chatMessages.scrollHeight;
 }
-
 function openChat() {
-  isChatOpen = true;
-  chatInput.style.display = "block";
-  chatInput.focus();
-  noa.inputs.disabled = true; // Typing ke waqt W,A,S,D movement rokein
-  if (document.pointerLockElement) {
-    document.exitPointerLock(); // Mouse unlock karein
-  }
+if (document.body.contains(nameModal)) return;
+isChatOpen = true;
+chatInput.style.display = "block";
+chatInput.focus();
+noa.inputs.disabled = true;
+if (document.pointerLockElement) {
+document.exitPointerLock();
 }
-
+}
 function closeChat() {
-  isChatOpen = false;
-  chatInput.value = "";
-  chatInput.style.display = "none";
-  noa.inputs.disabled = false; // Movement wapas chalu karein
+isChatOpen = false;
+chatInput.value = "";
+chatInput.style.display = "none";
+noa.inputs.disabled = false;
 }
-
 window.addEventListener("keydown", (e) => {
-  if (!isChatOpen && (e.key === "t" || e.key === "T")) {
-    e.preventDefault();
-    openChat();
-  } else if (isChatOpen && e.key === "Escape") {
-    closeChat();
-  }
+if (document.body.contains(nameModal)) return;
+if (!isChatOpen && (e.key === "t" || e.key === "T")) {
+e.preventDefault();
+openChat();
+} else if (isChatOpen && e.key === "Escape") {
+closeChat();
+}
 });
-
 chatInput.addEventListener("keydown", (e) => {
-  e.stopPropagation(); // Game keys ko trigger hone se rokein
-  if (e.key === "Enter") {
-    const text = chatInput.value.trim();
-    if (text) {
-      socket.emit("chatMessage", text);
-      appendChatMessage(socket.id, text); // Apni screen par turant dikhayein
-    }
-    closeChat();
-  }
+e.stopPropagation();
+if (e.key === "Enter") {
+const text = chatInput.value.trim();
+if (text) {
+socket.emit("chatMessage", { name: myPlayerName, text });
+appendChatMessage(myPlayerName, text);
+}
+closeChat();
+}
 });
-
 socket.on("receiveChat", (data) => {
-  if (data.id !== socket.id) {
-    appendChatMessage(data.id, data.text);
-  }
+if (data.id !== socket.id) {
+appendChatMessage(data.name || Player-${data.id.slice(0, 4)}, data.text);
+}
 });
