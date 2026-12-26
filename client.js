@@ -12,50 +12,14 @@ import { io } from "socket.io-client";
 // ==========================================
 let myPlayerName = "Guest";
 
-// Side HUD (Screen ke left mein Player Name dikhane ke liye)
 const nameHud = document.createElement("div");
-nameHud.style.cssText = `
-  position: fixed;
-  top: 45px;
-  left: 12px;
-  background: rgba(0, 0, 0, 0.65);
-  color: #ffffff;
-  padding: 8px 14px;
-  border-radius: 6px;
-  font-family: sans-serif;
-  font-size: 15px;
-  font-weight: bold;
-  z-index: 1500;
-  display: none;
-  border-left: 4px solid #ef4444;
-`;
+nameHud.style.cssText = "position: fixed; top: 45px; left: 12px; background: rgba(0, 0, 0, 0.65); color: #ffffff; padding: 8px 14px; border-radius: 6px; font-family: sans-serif; font-size: 15px; font-weight: bold; z-index: 1500; display: none; border-left: 4px solid #ef4444;";
 document.body.appendChild(nameHud);
 
-// Join Modal (Game shuru hote hi naam puchne ke liye)
 const nameModal = document.createElement("div");
-nameModal.style.cssText = `
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.85);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  z-index: 5000;
-  font-family: sans-serif;
-`;
+nameModal.style.cssText = "position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 5000; font-family: sans-serif;";
 
-nameModal.innerHTML = `
-  <div style="background: #1e293b; padding: 28px; border-radius: 12px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.5); width: 300px;">
-    <h2 style="color: white; margin-top: 0; margin-bottom: 16px;">Enter Your Name</h2>
-    <input id="player-name-input" type="text" placeholder="Apna naam likhein..." maxlength="16"
-      style="width: 100%; box-sizing: border-box; padding: 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: white; font-size: 16px; margin-bottom: 14px; outline: none;" />
-    <button id="player-name-ok"
-      style="width: 100%; padding: 10px; border: none; border-radius: 6px; background: #22c55e; color: white; font-size: 16px; font-weight: bold; cursor: pointer;">
-      OK
-    </button>
-  </div>
-`;
+nameModal.innerHTML = '<div style="background: #1e293b; padding: 28px; border-radius: 12px; text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.5); width: 300px;"><h2 style="color: white; margin-top: 0; margin-bottom: 16px;">Enter Your Name</h2><input id="player-name-input" type="text" placeholder="Apna naam likhein..." maxlength="16" style="width: 100%; box-sizing: border-box; padding: 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: white; font-size: 16px; margin-bottom: 14px; outline: none;" /><button id="player-name-ok" style="width: 100%; padding: 10px; border: none; border-radius: 6px; background: #22c55e; color: white; font-size: 16px; font-weight: bold; cursor: pointer;">OK</button></div>';
 document.body.appendChild(nameModal);
 
 // ==========================================
@@ -76,7 +40,6 @@ const noa = new Engine({
   worldName: "waiting"
 });
 
-// Modal khule hone par player movement aur controls rokein
 noa.inputs.disabled = true;
 
 // Blocks register karein
@@ -99,15 +62,13 @@ nameInputEl.focus();
 
 function confirmPlayerName() {
   const entered = nameInputEl.value.trim();
-  myPlayerName = entered || `Player-${Math.floor(100 + Math.random() * 900)}`;
+  myPlayerName = entered || "Player-" + Math.floor(100 + Math.random() * 900);
 
-  // Modal hatayein aur side mein naam dikhayein
   nameModal.remove();
-  nameHud.textContent = `Player Name : ${myPlayerName}`;
+  nameHud.textContent = "Player Name : " + myPlayerName;
   nameHud.style.display = "block";
   noa.inputs.disabled = false;
 
-  // Server ko apna naam bhejein
   socket.emit("setName", myPlayerName);
 }
 
@@ -190,7 +151,7 @@ function createRedNameTag(id, playerName, parentMesh, scene) {
   ctx.lineWidth = 6;
   ctx.strokeStyle = "black";
   ctx.strokeText(playerName, 256, 64);
-  ctx.fillStyle = "#ff2a2a"; // Red Color
+  ctx.fillStyle = "#ff2a2a";
   ctx.fillText(playerName, 256, 64);
   texture.update();
 
@@ -219,7 +180,7 @@ function addOtherPlayer(id, pData) {
   mesh.position.set(pData.x, pData.y + 1, pData.z);
   noa.rendering.addMeshToScene(mesh, false);
 
-  const displayName = pData.name || `Player-${id.slice(0, 4)}`;
+  const displayName = pData.name || "Player-" + id.slice(0, 4);
   const tagPlane = createRedNameTag(id, displayName, mesh, scene);
   noa.rendering.addMeshToScene(tagPlane, false);
 
@@ -316,16 +277,16 @@ if (micBtn) {
 
       setInterval(() => {
         const recorder = new MediaRecorder(stream);
-const chunks = [];
-recorder.ondataavailable = (e) => {
-if (e.data.size > 0) chunks.push(e.data);
-};
-recorder.onstop = () => {
-const fullBlob = new Blob(chunks, { type: "audio/webm" });
-socket.emit("voiceData", fullBlob);
-};
-recorder.start();
-setTimeout(() => recorder.stop(), 550);
+        const chunks = new Array();
+        recorder.ondataavailable = (e) => {
+          if (e.data.size > 0) chunks.push(e.data);
+        };
+        recorder.onstop = () => {
+          const fullBlob = new Blob(chunks, { type: "audio/webm" });
+          socket.emit("voiceData", fullBlob);
+        };
+        recorder.start();
+        setTimeout(() => recorder.stop(), 550);
 }, 600);
 } catch (err) {
 alert("Mic permission denied!");
@@ -341,20 +302,20 @@ audio.play().catch(() => {});
 // 6. MULTIPLAYER LOBBY CHAT SYSTEM (Press 'T')
 // ==========================================
 const chatBox = document.createElement("div");
-chatBox.style.cssText = position: fixed; bottom: 70px; left: 20px; width: 320px; z-index: 2000; font-family: sans-serif; pointer-events: none;;
+chatBox.style.cssText = "position: fixed; bottom: 70px; left: 20px; width: 320px; z-index: 2000; font-family: sans-serif; pointer-events: none;";
 const chatMessages = document.createElement("div");
-chatMessages.style.cssText = max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; padding: 6px; background: rgba(0, 0, 0, 0.35); border-radius: 6px; color: white; font-size: 14px; text-shadow: 1px 1px 2px black;;
+chatMessages.style.cssText = "max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; padding: 6px; background: rgba(0, 0, 0, 0.35); border-radius: 6px; color: white; font-size: 14px; text-shadow: 1px 1px 2px black;";
 const chatInput = document.createElement("input");
 chatInput.type = "text";
 chatInput.placeholder = "Type message and press Enter...";
-chatInput.style.cssText = width: 100%; padding: 8px 10px; border: none; border-radius: 6px; background: rgba(0, 0, 0, 0.75); color: white; font-size: 14px; outline: none; display: none; pointer-events: auto;;
+chatInput.style.cssText = "width: 100%; padding: 8px 10px; border: none; border-radius: 6px; background: rgba(0, 0, 0, 0.75); color: white; font-size: 14px; outline: none; display: none; pointer-events: auto;";
 chatBox.appendChild(chatMessages);
 chatBox.appendChild(chatInput);
 document.body.appendChild(chatBox);
 let isChatOpen = false;
 function appendChatMessage(senderName, text) {
 const msgEl = document.createElement("div");
-msgEl.innerHTML = <strong style="color: #4ade80;">${senderName}:</strong> ${text};
+msgEl.innerHTML = '' + senderName + ': ' + text;
 chatMessages.appendChild(msgEl);
 chatMessages.scrollTop = chatMessages.scrollHeight;
 }
@@ -396,6 +357,6 @@ closeChat();
 });
 socket.on("receiveChat", (data) => {
 if (data.id !== socket.id) {
-appendChatMessage(data.name || Player-${data.id.slice(0, 4)}, data.text);
+appendChatMessage(data.name || "Player-" + data.id.slice(0, 4), data.text);
 }
 });
